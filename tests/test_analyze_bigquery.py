@@ -285,3 +285,13 @@ def test_distinct_preserves_whole_struct_reference():
     sql = "with i as (select distinct brand from shop.items) select brand.name from i"
     rows = analyze(dialects.BigQuery, sql, schema, "production")
     assert {row["column"] for row in rows} == {"brand", "brand.name"}
+
+
+@pytest.mark.parametrize("sql", [
+    "select array(select brand from shop.items), (select brand.name from shop.items limit 1)",
+    "with i as (select brand from shop.items group by all) select brand.name from i",
+    "with i as (select brand from shop.items order by to_json_string(brand) limit 1) select brand.name from i",
+])
+def test_preserves_whole_struct_when_query_uses_it(sql):
+    rows = analyze(dialects.BigQuery, sql, schema, "production")
+    assert {row["column"] for row in rows} == {"brand", "brand.name"}

@@ -17,6 +17,30 @@ class ReferencesAnalyzer:
         scopes = list(traverse_scope(expression))
         intermediate: dict[str, set[str]] = {}
         explicit: dict[str, set[str]] = {}
+        # Only narrow passthroughs in simple queries. In other query shapes,
+        # projections can affect results even if only a field is read later
+        # (for example, DISTINCT, grouping, ordering, and scalar subqueries).
+        may_narrow = not any(
+            expression.find(kind)
+            for kind in (
+                exp.SetOperation,
+                exp.Distinct,
+                exp.Group,
+                exp.Having,
+                exp.Order,
+                exp.Limit,
+                exp.Qualify,
+                exp.Subquery,
+                exp.AggFunc,
+                exp.Window,
+                exp.Array,
+                exp.Struct,
+            )
+        ) and all(
+            isinstance(join.this, exp.Unnest) for join in expression.find_all(exp.Join)
+        ) and all(
+            not select.args.get("kind") for select in expression.find_all(exp.Select)
+        )
         for scope in scopes:
             for _, source in scope.selected_sources.values():
                 if not isinstance(source, exp.Table):
@@ -50,18 +74,10 @@ class ReferencesAnalyzer:
                     isinstance(column.parent, exp.Alias)
                     and column.parent.parent is scope.expression
                 )
-                # Set-operation branches can return whole values to their
-                # consumers, even when another branch uses a nested field.
-                is_set_branch = scope.parent and isinstance(
-                    scope.parent.expression, exp.SetOperation
-                )
-                is_distinct = bool(scope.expression.args.get("distinct"))
-                is_intermediate = (
+                is_intermediate = may_narrow and (
                     (
                         scope is not scopes[-1]
                         and is_projection
-                        and not is_set_branch
-                        and not is_distinct
                     )
                     or column.find_ancestor(exp.Unnest) is not None
                 )
