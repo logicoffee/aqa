@@ -12,6 +12,26 @@ def resolve_column_path(
     table_alias = column.table
     source = scope.sources.get(table_alias)
     if isinstance(source, Scope):
+        fields = []
+        parent = column.parent
+        while isinstance(parent, exp.Dot):
+            fields.append(parent.expression.name)
+            parent = parent.parent
+        if isinstance(source.expression, exp.Unnest):
+            expressions = source.expression.expressions
+            nested_column = (
+                column_extractor(expressions[0]) if len(expressions) == 1 else None
+            )
+            if not nested_column:
+                return None
+            resolved = resolve_column_path(
+                nested_column, source, default_catalog, schema, column_extractor
+            )
+            if not resolved:
+                return None
+            full_path, column_path = resolved
+            suffix = ".".join(fields)
+            return (f"{full_path}.{suffix}", f"{column_path}.{suffix}") if suffix else resolved
         select_expression = None
         if source.expression:
             named = source.expression.named_selects
@@ -21,12 +41,19 @@ def resolve_column_path(
             return None
         if isinstance(select_expression, exp.Alias):
             select_expression = select_expression.this
+        if fields and not isinstance(select_expression, exp.Column):
+            return None
         nested_column = column_extractor(select_expression)
         if not nested_column:
             return None
-        return resolve_column_path(
+        resolved = resolve_column_path(
             nested_column, source, default_catalog, schema, column_extractor
         )
+        if not resolved or not fields:
+            return resolved
+        full_path, column_path = resolved
+        suffix = ".".join(fields)
+        return f"{full_path}.{suffix}", f"{column_path}.{suffix}"
     if not isinstance(source, exp.Table):
         return None
 

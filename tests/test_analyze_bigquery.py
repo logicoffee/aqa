@@ -246,3 +246,25 @@ def _sorted_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
         rows,
         key=lambda row: (row["database"], row["schema"], row["table"], row["column"]),
     )
+
+
+@pytest.mark.parametrize(
+    ("sql", "table", "columns"),
+    [
+        ("with i as (select brand from shop.items) select brand.name from i", "items", {"brand.name"}),
+        ("with i as (select brand as b from shop.items), j as (select b as c from i) select c.name from j", "items", {"brand.name"}),
+        ("select it.item_id from shop.orders o, unnest(o.items) it where it.amount > 0", "orders", {"items.item_id", "items.amount"}),
+        ("with x as (select it from shop.orders, unnest(items) it) select it.amount from x", "orders", {"items.amount"}),
+    ],
+)
+def test_nested_field_lineage(sql, table, columns):
+    rows = analyze(dialects.BigQuery, sql, schema, "production")
+    assert {(row["table"], row["column"]) for row in rows} == {
+        (table, col) for col in columns
+    }
+
+
+def test_struct_whole_value_and_field_are_both_references():
+    sql = "with i as (select brand from shop.items) select brand, brand.name from i"
+    rows = analyze(dialects.BigQuery, sql, schema, "production")
+    assert {row["column"] for row in rows} == {"brand", "brand.name"}

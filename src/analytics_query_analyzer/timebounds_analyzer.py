@@ -40,6 +40,10 @@ class TimeboundsAnalyzer:
         return self.analyze_scopes(expression)
 
     def analyze_scopes(self, expression: exp.Expression) -> TimeboundsResults:
+        # Recursive iterations can transform values, so predicates on recursive
+        # outputs do not necessarily constrain the original table reads.
+        if any(with_.args.get("recursive") for with_ in expression.find_all(exp.With)):
+            return {}
         scopes = list(traverse_scope(expression))
         scope_bounds = {}
         reads = []

@@ -14,7 +14,10 @@ class ReferencesAnalyzer:
         references: dict[str, set[str]] = {}
         tables: set[str] = set()
 
-        for scope in traverse_scope(expression):
+        scopes = list(traverse_scope(expression))
+        intermediate: dict[str, set[str]] = {}
+        explicit: dict[str, set[str]] = {}
+        for scope in scopes:
             for _, source in scope.selected_sources.values():
                 if not isinstance(source, exp.Table):
                     continue
@@ -43,6 +46,22 @@ class ReferencesAnalyzer:
                 full_path, column_path = resolved
                 table_path = ".".join(full_path.split(".", 3)[:3])
                 _add(references, table_path, column_path)
+                is_projection = (
+                    isinstance(column.parent, exp.Alias)
+                    and column.parent.parent is scope.expression
+                )
+                is_intermediate = (
+                    (scope is not scopes[-1] and is_projection)
+                    or column.find_ancestor(exp.Unnest) is not None
+                )
+                _add(intermediate if is_intermediate else explicit, table_path, column_path)
+
+        for table_path, columns in intermediate.items():
+            for column in columns - explicit.get(table_path, set()):
+                if any(
+                    other.startswith(column + ".") for other in references[table_path]
+                ):
+                    references[table_path].discard(column)
 
         rows = _flatten_references(references)
         for table_path in tables - references.keys():
