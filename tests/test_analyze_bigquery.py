@@ -295,3 +295,17 @@ def test_distinct_preserves_whole_struct_reference():
 def test_preserves_whole_struct_when_query_uses_it(sql):
     rows = analyze(dialects.BigQuery, sql, schema, "production")
     assert {row["column"] for row in rows} == {"brand", "brand.name"}
+
+
+@pytest.mark.parametrize("index", ["offset(0)", "ordinal(1)", "safe_offset(0)", "safe_ordinal(1)"])
+@pytest.mark.parametrize("prefix", ["", "with a as (select items from shop.orders) "])
+def test_array_element_field_reference(index, prefix):
+    source = "a" if prefix else "shop.orders"
+    rows = analyze(dialects.BigQuery, f"{prefix}select items[{index}].amount from {source}", schema, "production")
+    assert {row["column"] for row in rows} == {"items.amount"}
+
+
+def test_array_element_whole_and_field_references():
+    sql = "select items[offset(0)], items[offset(user_id)].amount from shop.orders"
+    rows = analyze(dialects.BigQuery, sql, schema, "production")
+    assert {row["column"] for row in rows} == {"items", "items.amount", "user_id"}

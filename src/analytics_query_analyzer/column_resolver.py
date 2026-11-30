@@ -2,6 +2,26 @@ from sqlglot import exp
 from sqlglot.optimizer.scope import Scope
 
 
+def _fields_after(column: exp.Column) -> list[str]:
+    fields = []
+    node = column
+    while node.parent is not None:
+        parent = node.parent
+        if isinstance(parent, exp.Dot) and parent.this is node:
+            fields.append(parent.expression.name)
+        elif (
+            isinstance(parent, exp.Bracket)
+            and parent.this is node
+            and isinstance(node.type, exp.DataType)
+            and node.type.this == exp.DataType.Type.ARRAY
+        ):
+            pass
+        else:
+            break
+        node = parent
+    return fields
+
+
 def resolve_column_path(
     column: exp.Column,
     scope,
@@ -12,11 +32,7 @@ def resolve_column_path(
     table_alias = column.table
     source = scope.sources.get(table_alias)
     if isinstance(source, Scope):
-        fields = []
-        parent = column.parent
-        while isinstance(parent, exp.Dot):
-            fields.append(parent.expression.name)
-            parent = parent.parent
+        fields = _fields_after(column)
         if isinstance(source.expression, exp.Unnest):
             expressions = source.expression.expressions
             nested_column = (
@@ -73,11 +89,7 @@ def resolve_column_path(
     if not dataset:
         return None
 
-    fields = []
-    parent = column.parent
-    while isinstance(parent, exp.Dot):
-        fields.append(parent.expression.name)
-        parent = parent.parent
+    fields = _fields_after(column)
 
     if column.parts[0].name == column.table:
         column_full_path = ".".join(p.name for p in column.parts[1:])
