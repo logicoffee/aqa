@@ -246,3 +246,66 @@ def _sorted_rows(rows: list[dict[str, str]]) -> list[dict[str, str]]:
         rows,
         key=lambda row: (row["database"], row["schema"], row["table"], row["column"]),
     )
+
+
+@pytest.mark.parametrize(
+    ("sql", "table", "columns"),
+    [
+        ("with i as (select brand from shop.items) select brand.name from i", "items", {"brand.name"}),
+        ("with i as (select brand as b from shop.items), j as (select b as c from i) select c.name from j", "items", {"brand.name"}),
+        ("select it.item_id from shop.orders o, unnest(o.items) it where it.amount > 0", "orders", {"items.item_id", "items.amount"}),
+        ("with x as (select it from shop.orders, unnest(items) it) select it.amount from x", "orders", {"items.amount"}),
+    ],
+)
+def test_nested_field_lineage(sql, table, columns):
+    rows = analyze(dialects.BigQuery, sql, schema, "production")
+    assert {(row["table"], row["column"]) for row in rows} == {
+        (table, col) for col in columns
+    }
+
+
+def test_struct_whole_value_and_field_are_both_references():
+    sql = "with i as (select brand from shop.items) select brand, brand.name from i"
+    rows = analyze(dialects.BigQuery, sql, schema, "production")
+    assert {row["column"] for row in rows} == {"brand", "brand.name"}
+
+
+@pytest.mark.parametrize("sql", [
+    """select brand from shop.items union all
+       select brand from shop.items where brand.name = 'x'""",
+    """with a as (select brand from shop.items union all
+       select brand from shop.items where brand.name = 'x') select brand from a""",
+])
+def test_union_preserves_whole_struct_reference(sql):
+    rows = analyze(dialects.BigQuery, sql, schema, "production")
+    assert {row["column"] for row in rows} == {"brand", "brand.name"}
+
+
+def test_distinct_preserves_whole_struct_reference():
+    sql = "with i as (select distinct brand from shop.items) select brand.name from i"
+    rows = analyze(dialects.BigQuery, sql, schema, "production")
+    assert {row["column"] for row in rows} == {"brand", "brand.name"}
+
+
+@pytest.mark.parametrize("sql", [
+    "select array(select brand from shop.items), (select brand.name from shop.items limit 1)",
+    "with i as (select brand from shop.items group by all) select brand.name from i",
+    "with i as (select brand from shop.items order by to_json_string(brand) limit 1) select brand.name from i",
+])
+def test_preserves_whole_struct_when_query_uses_it(sql):
+    rows = analyze(dialects.BigQuery, sql, schema, "production")
+    assert {row["column"] for row in rows} == {"brand", "brand.name"}
+
+
+@pytest.mark.parametrize("index", ["offset(0)", "ordinal(1)", "safe_offset(0)", "safe_ordinal(1)"])
+@pytest.mark.parametrize("prefix", ["", "with a as (select items from shop.orders) "])
+def test_array_element_field_reference(index, prefix):
+    source = "a" if prefix else "shop.orders"
+    rows = analyze(dialects.BigQuery, f"{prefix}select items[{index}].amount from {source}", schema, "production")
+    assert {row["column"] for row in rows} == {"items.amount"}
+
+
+def test_array_element_whole_and_field_references():
+    sql = "select items[offset(0)], items[offset(user_id)].amount from shop.orders"
+    rows = analyze(dialects.BigQuery, sql, schema, "production")
+    assert {row["column"] for row in rows} == {"items", "items.amount", "user_id"}

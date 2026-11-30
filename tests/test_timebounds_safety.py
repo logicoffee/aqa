@@ -8,6 +8,30 @@ from analytics_query_analyzer import analyze
 SCHEMA = {"p": {"shop": {"orders": {"ordered_at": "date"}}}}
 
 
+def test_recursive_cte_timebounds_are_conservative():
+    sql = """with recursive r as (
+        select ordered_at from shop.orders
+        union all select date_add(ordered_at, interval 1 day) from r
+        where ordered_at < '2026-01-10'
+    ) select ordered_at from r"""
+    rows = analyze(dialects.BigQuery, sql, SCHEMA, "p", with_timebounds=True)
+    assert rows == [
+        {"database": "p", "schema": "shop", "table": "orders", "column": "ordered_at", "lower": None, "upper": None}
+    ]
+
+
+def test_recursive_cte_without_time_column_does_not_raise():
+    sql = """with recursive r as (
+        select id from shop.users
+        union all select id + 1 from r where id < 10
+    ) select id from r"""
+    schema = {"p": {"shop": {"users": {"id": "int64"}}}}
+    rows = analyze(dialects.BigQuery, sql, schema, "p", with_timebounds=True)
+    assert rows == [
+        {"database": "p", "schema": "shop", "table": "users", "column": "id", "lower": None, "upper": None}
+    ]
+
+
 @pytest.mark.parametrize(
     ("condition", "expected"),
     [
