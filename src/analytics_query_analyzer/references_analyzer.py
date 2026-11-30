@@ -55,8 +55,14 @@ class ReferencesAnalyzer:
                 is_set_branch = scope.parent and isinstance(
                     scope.parent.expression, exp.SetOperation
                 )
+                is_distinct = bool(scope.expression.args.get("distinct"))
                 is_intermediate = (
-                    (scope is not scopes[-1] and is_projection and not is_set_branch)
+                    (
+                        scope is not scopes[-1]
+                        and is_projection
+                        and not is_set_branch
+                        and not is_distinct
+                    )
                     or column.find_ancestor(exp.Unnest) is not None
                 )
                 _add(intermediate if is_intermediate else explicit, table_path, column_path)

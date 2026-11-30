@@ -279,3 +279,9 @@ def test_struct_whole_value_and_field_are_both_references():
 def test_union_preserves_whole_struct_reference(sql):
     rows = analyze(dialects.BigQuery, sql, schema, "production")
     assert {row["column"] for row in rows} == {"brand", "brand.name"}
+
+
+def test_distinct_preserves_whole_struct_reference():
+    sql = "with i as (select distinct brand from shop.items) select brand.name from i"
+    rows = analyze(dialects.BigQuery, sql, schema, "production")
+    assert {row["column"] for row in rows} == {"brand", "brand.name"}
