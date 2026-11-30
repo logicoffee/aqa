@@ -268,3 +268,14 @@ def test_struct_whole_value_and_field_are_both_references():
     sql = "with i as (select brand from shop.items) select brand, brand.name from i"
     rows = analyze(dialects.BigQuery, sql, schema, "production")
     assert {row["column"] for row in rows} == {"brand", "brand.name"}
+
+
+@pytest.mark.parametrize("sql", [
+    """select brand from shop.items union all
+       select brand from shop.items where brand.name = 'x'""",
+    """with a as (select brand from shop.items union all
+       select brand from shop.items where brand.name = 'x') select brand from a""",
+])
+def test_union_preserves_whole_struct_reference(sql):
+    rows = analyze(dialects.BigQuery, sql, schema, "production")
+    assert {row["column"] for row in rows} == {"brand", "brand.name"}

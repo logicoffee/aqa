@@ -50,8 +50,13 @@ class ReferencesAnalyzer:
                     isinstance(column.parent, exp.Alias)
                     and column.parent.parent is scope.expression
                 )
+                # Set-operation branches can return whole values to their
+                # consumers, even when another branch uses a nested field.
+                is_set_branch = scope.parent and isinstance(
+                    scope.parent.expression, exp.SetOperation
+                )
                 is_intermediate = (
-                    (scope is not scopes[-1] and is_projection)
+                    (scope is not scopes[-1] and is_projection and not is_set_branch)
                     or column.find_ancestor(exp.Unnest) is not None
                 )
                 _add(intermediate if is_intermediate else explicit, table_path, column_path)
