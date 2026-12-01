@@ -1,7 +1,7 @@
 import pytest
 from sqlglot import dialects
 
-from analytics_query_analyzer.analyzer import analyze
+from flat_results import analyze
 
 
 schema = {

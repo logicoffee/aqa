@@ -1,7 +1,7 @@
 from datetime import date
 
 from sqlglot import dialects
-from analytics_query_analyzer import analyze
+from flat_results import analyze
 
 SCHEMA = {
     "p": {

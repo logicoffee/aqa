@@ -3,7 +3,7 @@ from datetime import date
 import pytest
 from sqlglot import dialects
 
-from analytics_query_analyzer import analyze
+from flat_results import analyze
 
 SCHEMA = {"p": {"shop": {"orders": {"ordered_at": "date"}}}}
 

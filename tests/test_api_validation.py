@@ -31,7 +31,7 @@ def test_multiple_statements_are_rejected():
 
 def test_count_star_reports_table_without_a_column():
     assert analyze("bigquery", "select count(*) from shop.orders", SCHEMA, "p") == [
-        {"database": "p", "schema": "shop", "table": "orders", "column": None}
+        {"database": "p", "schema": "shop", "table": "orders", "columns": []}
     ]
 
 
@@ -43,7 +43,7 @@ def test_table_without_column_is_included_with_other_references():
         schema,
         "p",
     )
-    assert {(r["table"], r["column"]) for r in rows} == {
-        ("orders", "id"),
-        ("users", None),
-    }
+    assert [(r["table"], r["columns"]) for r in rows] == [
+        ("orders", [{"column": "id"}]),
+        ("users", []),
+    ]

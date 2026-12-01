@@ -33,7 +33,7 @@ pip install analytics-query-analyzer[redshift]
 Extract table/column references from a single SQL statement. Passing multiple statements raises `ValueError`. Dialects can be passed as classes or names such as `"bigquery"`.
 
 Schema format follows sqlglot conventions, with nested fields represented as nested dicts.
-A table referenced without a specific column, such as in `COUNT(*)`, is returned with `column=None`.
+Results are grouped by table. A table referenced without a specific column, such as in `COUNT(*)`, has an empty `columns` list.
 
 ```python
 from analytics_query_analyzer import analyze
@@ -71,19 +71,11 @@ print(references)
 #     "database": "production",
 #     "schema": "shop",
 #     "table": "orders",
-#     "column": "id",
-#   },
-#   {
-#     "database": "production",
-#     "schema": "shop",
-#     "table": "orders",
-#     "column": "payment.amount",
-#   },
-#   {
-#     "database": "production",
-#     "schema": "shop",
-#     "table": "orders",
-#     "column": "user_id",
+#     "columns": [
+#       {"column": "id"},
+#       {"column": "payment.amount"},
+#       {"column": "user_id"},
+#     ],
 #   },
 # ]
 ```
@@ -133,32 +125,20 @@ print(timebounds)
 #     "database": "production",
 #     "schema": "shop",
 #     "table": "orders",
-#     "column": "id",
-#     "lower": None,
-#     "upper": None,
-#   },
-#   {
-#     "database": "production",
-#     "schema": "shop",
-#     "table": "orders",
-#     "column": "ordered_at",
-#     "lower": date(2025, 1, 1),
-#     "upper": date(2026, 1, 1),
-#   },
-#   {
-#     "database": "production",
-#     "schema": "shop",
-#     "table": "orders",
-#     "column": "user_id",
-#     "lower": None,
-#     "upper": None,
+#     "suffix_lower": None,
+#     "suffix_upper": None,
+#     "columns": [
+#       {"column": "id", "lower": None, "upper": None},
+#       {"column": "ordered_at", "lower": date(2025, 1, 1), "upper": date(2026, 1, 1)},
+#       {"column": "user_id", "lower": None, "upper": None},
+#     ],
 #   },
 # ]
 ```
 
 Bounds are inclusive, conservative `date` values inferred from SQL predicates, not the actual scan range. Time-of-day precision is lost, and timezone-aware literals are converted to UTC. `None` means unbounded or unknown. For example, `ordered_at < DATE '2026-02-01'` yields an upper bound of `date(2026, 2, 1)`.
 
-For BigQuery, `_TABLE_SUFFIX` bounds are strings; `_PARTITIONDATE` and `_PARTITIONTIME` are also supported. Wildcard tables use the union of matching table schemas; conflicting field types and ambiguous references may be unknown. The default current date is evaluated in UTC.
+For BigQuery wildcard tables, `_TABLE_SUFFIX` is included in `columns` when referenced; its column-level date bounds are `None`. Its string bounds are represented by the table-level `suffix_lower` and `suffix_upper` fields. These fields are `None` for other tables. `_PARTITIONDATE` and `_PARTITIONTIME` are columns with date bounds. Repeated reads of the same wildcard are combined conservatively. Wildcard tables use the union of matching table schemas; conflicting field types and ambiguous references may be unknown. The default current date is evaluated in UTC.
 
 To make `current_date()` deterministic, pass a provider:
 
