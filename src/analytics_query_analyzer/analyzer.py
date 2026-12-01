@@ -112,9 +112,7 @@ def _group_references(references: list[ReferenceRow]) -> list[TableReference]:
                 "columns": [],
             }
         column = row["column"]
-        if column is not None and not (
-            key[2].endswith("*") and column.lower() == "_table_suffix"
-        ):
+        if column is not None:
             tables[key]["columns"].append({"column": column})
     return list(tables.values())
 
@@ -141,6 +139,9 @@ def _group_timebounds(rows: list[TimeboundsRow]) -> list[TableTimebounds]:
             )
             tables[key]["suffix_upper"] = (
                 row["upper"] if isinstance(row["upper"], str) else None
+            )
+            tables[key]["columns"].append(
+                {"column": column, "lower": None, "upper": None}
             )
         else:
             tables[key]["columns"].append(

@@ -5,6 +5,16 @@ from analytics_query_analyzer import analyze
 SCHEMA = {"p": {"shop": {"events_*": {"id": "int64", "event_date": "date"}}}}
 
 
+def test_suffix_reference_is_included_with_and_without_timebounds():
+    sql = "select _table_suffix from `p.shop.events_*`"
+    without_bounds = analyze("bigquery", sql, SCHEMA, "p")
+    with_bounds = analyze("bigquery", sql, SCHEMA, "p", with_timebounds=True)
+    assert without_bounds[0]["columns"] == [{"column": "_table_suffix"}]
+    assert with_bounds[0]["columns"] == [
+        {"column": "_table_suffix", "lower": None, "upper": None}
+    ]
+
+
 def test_table_groups_columns_without_bounds():
     result = analyze(
         "bigquery", "select id, event_date from `p.shop.events_*`", SCHEMA, "p"
@@ -31,6 +41,7 @@ def test_table_groups_suffix_and_date_bounds_separately():
             "suffix_lower": "20260101",
             "suffix_upper": "20260131",
             "columns": [
+                {"column": "_table_suffix", "lower": None, "upper": None},
                 {"column": "event_date", "lower": date(2026, 1, 1), "upper": None},
                 {"column": "id", "lower": None, "upper": None},
             ],
@@ -44,7 +55,7 @@ def test_count_star_keeps_table_with_empty_columns():
     ) == [{"database": "p", "schema": "shop", "table": "events_*", "columns": []}]
 
 
-def test_count_star_with_suffix_keeps_empty_columns_and_bounds():
+def test_count_star_with_suffix_reports_suffix_reference_and_bounds():
     rows = analyze(
         "bigquery",
         "select count(*) from `p.shop.events_*` where _table_suffix = 'abc'",
@@ -59,7 +70,7 @@ def test_count_star_with_suffix_keeps_empty_columns_and_bounds():
             "table": "events_*",
             "suffix_lower": "abc",
             "suffix_upper": "abc",
-            "columns": [],
+            "columns": [{"column": "_table_suffix", "lower": None, "upper": None}],
         }
     ]
 

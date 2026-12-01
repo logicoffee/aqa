@@ -138,7 +138,7 @@ print(timebounds)
 
 Bounds are inclusive, conservative `date` values inferred from SQL predicates, not the actual scan range. Time-of-day precision is lost, and timezone-aware literals are converted to UTC. `None` means unbounded or unknown. For example, `ordered_at < DATE '2026-02-01'` yields an upper bound of `date(2026, 2, 1)`.
 
-For BigQuery wildcard tables, `_TABLE_SUFFIX` is represented by the table-level `suffix_lower` and `suffix_upper` fields, which are strings or `None`. These fields are `None` for other tables. The pseudo-column is omitted from `columns`; `_PARTITIONDATE` and `_PARTITIONTIME` remain columns with date bounds. Repeated reads of the same wildcard are combined conservatively. Wildcard tables use the union of matching table schemas; conflicting field types and ambiguous references may be unknown. The default current date is evaluated in UTC.
+For BigQuery wildcard tables, `_TABLE_SUFFIX` is included in `columns` when referenced; its column-level date bounds are `None`. Its string bounds are represented by the table-level `suffix_lower` and `suffix_upper` fields. These fields are `None` for other tables. `_PARTITIONDATE` and `_PARTITIONTIME` are columns with date bounds. Repeated reads of the same wildcard are combined conservatively. Wildcard tables use the union of matching table schemas; conflicting field types and ambiguous references may be unknown. The default current date is evaluated in UTC.
 
 To make `current_date()` deterministic, pass a provider:
 
