@@ -6,7 +6,7 @@ from sqlglot.optimizer.scope import traverse_scope
 
 from .references_analyzer import ReferencesAnalyzer
 from .timebounds_analyzer import TimeboundsAnalyzer
-from .types import ReferenceRow, TimeboundsRow
+from .types import ReferenceRow, TableReference, TableTimebounds, TimeboundsRow
 
 
 def _resolve_dialect(
@@ -25,7 +25,7 @@ def analyze(
     default_catalog: str,
     with_timebounds: Literal[False] = False,
     current_date_provider=None,
-) -> list[ReferenceRow]: ...
+) -> list[TableReference]: ...
 
 
 @overload
@@ -36,7 +36,7 @@ def analyze(
     default_catalog: str,
     with_timebounds: Literal[True],
     current_date_provider=None,
-) -> list[TimeboundsRow]: ...
+) -> list[TableTimebounds]: ...
 
 
 def analyze(
@@ -46,7 +46,7 @@ def analyze(
     default_catalog: str,
     with_timebounds: bool = False,
     current_date_provider=None,
-) -> list[ReferenceRow] | list[TimeboundsRow]:
+) -> list[TableReference] | list[TableTimebounds]:
     dialect = _resolve_dialect(dialect)
     statements = [
         statement for statement in parse(sql, read=dialect) if statement is not None
@@ -89,13 +89,72 @@ def analyze(
     analyzer = ReferencesAnalyzer(schema, default_catalog)
     references: list[ReferenceRow] = analyzer.analyze(qualified)
     if not with_timebounds:
-        return references
-    return _merge_timebounds(
-        references,
-        TimeboundsAnalyzer(
-            schema, default_catalog, current_date_provider, dialect
-        ).analyze(qualified),
+        return _group_references(references)
+    return _group_timebounds(
+        _merge_timebounds(
+            references,
+            TimeboundsAnalyzer(
+                schema, default_catalog, current_date_provider, dialect
+            ).analyze(qualified),
+        )
     )
+
+
+def _group_references(references: list[ReferenceRow]) -> list[TableReference]:
+    tables: dict[tuple[str, str, str], TableReference] = {}
+    for row in references:
+        key = row["database"], row["schema"], row["table"]
+        if key not in tables:
+            tables[key] = {
+                "database": key[0],
+                "schema": key[1],
+                "table": key[2],
+                "columns": [],
+            }
+        column = row["column"]
+        if column is not None and not (
+            key[2].endswith("*") and column.lower() == "_table_suffix"
+        ):
+            tables[key]["columns"].append({"column": column})
+    return list(tables.values())
+
+
+def _group_timebounds(rows: list[TimeboundsRow]) -> list[TableTimebounds]:
+    tables: dict[tuple[str, str, str], TableTimebounds] = {}
+    for row in rows:
+        key = row["database"], row["schema"], row["table"]
+        if key not in tables:
+            tables[key] = {
+                "database": key[0],
+                "schema": key[1],
+                "table": key[2],
+                "suffix_lower": None,
+                "suffix_upper": None,
+                "columns": [],
+            }
+        column = row["column"]
+        if column is None:
+            continue
+        if key[2].endswith("*") and column.lower() == "_table_suffix":
+            tables[key]["suffix_lower"] = (
+                row["lower"] if isinstance(row["lower"], str) else None
+            )
+            tables[key]["suffix_upper"] = (
+                row["upper"] if isinstance(row["upper"], str) else None
+            )
+        else:
+            tables[key]["columns"].append(
+                {
+                    "column": column,
+                    "lower": (
+                        row["lower"] if not isinstance(row["lower"], str) else None
+                    ),
+                    "upper": (
+                        row["upper"] if not isinstance(row["upper"], str) else None
+                    ),
+                }
+            )
+    return list(tables.values())
 
 
 def _bigquery_struct_type(value):
